@@ -1431,7 +1431,7 @@ function startPhase(p,keepScore){
 function loadLauncher(){
   const t=nextT;nextT=roll();const r=rad(t);
   launcher={s:SI(),t,r,x:Math.max(r+4,Math.min(W-r-4,aimX)),born:performance.now()};
-  updateHUD();
+  updateHUD();saveRun();
 }
 function launch(){
   if(phase!=='aim'||!launcher)return;
@@ -1444,7 +1444,7 @@ function launch(){
   SFX.launch();buzz(8);updateHUD();
 }
 function counterFull(){
-  phase='over';gameLive=false;
+  phase='over';gameLive=false;saveRun();
   if(score>save.best){save.best=score;persist();}
   showOverlay(`<h2>¡Mostrador lleno!</h2><p>Una pieza se quedó detrás del collar de perlas.</p>
     <p class="small">Fase ${P+1} · ${SERIES[SI()].name} · ${seen.size}/8 descubiertos</p>
@@ -1507,7 +1507,7 @@ function finishPhase(){
         el.textContent=Math.round(from+(to-from)*(1-Math.pow(1-f,3))).toLocaleString('es-ES');if(f<1&&Math.random()<.4)SFX.count();if(f<1)requestAnimationFrame(count);})();},t0+i*800);});
     setTimeout(()=>{const ad=$('resAdd');if(ad)ad.textContent='';},t0+steps.length*800+600);
     if(score>save.best){save.best=score;persist();}
-    phase='over';gameLive=false;
+    phase='over';gameLive=false;saveRun();
   },rest.length*gap+(reduced?50:450));
 }
 
@@ -1542,7 +1542,7 @@ function merge(a,b,born){
   if(firstEver&&typeof postalNearMiss==='function')postalNearMiss();
   if(t>=4||isNew){hitStop=Math.max(hitStop,reduced?0:.03);camPulse=Math.max(camPulse,reduced?0:.35+t*.08);}
   if(isNew){const reward=100*2**t*(LOOP()+1);score+=reward;phaseNew++;}
-  if(t===7&&!phaseDone){phaseDone=true;showDiscovery(t,'¡Pedido listo!',isNew?100*2**t*(LOOP()+1):0);}
+  if(t===7&&!phaseDone){phaseDone=true;saveRun();showDiscovery(t,'¡Pedido listo!',isNew?100*2**t*(LOOP()+1):0);}
   else if(isNew)showDiscovery(t,firstEver?'¡Nuevo en el recetario!':'¡Conseguido!',100*2**t*(LOOP()+1));
   if(tut===1){tut=2;saveTut();hint('');}
   updateHUD();
@@ -1956,6 +1956,30 @@ const postalNews=()=>{if(!postalOn())return false;const ps=postalSave();return p
 if(!reduced){const pe=$('petals');for(let i=0;i<5;i++){const e=document.createElement('i');e.style.left=(Math.random()*100)+'%';
   e.style.animationDuration=(14+Math.random()*10)+'s';e.style.animationDelay=(-Math.random()*15)+'s';pe.appendChild(e);}}
 
+// ---------- the game in progress survives leaving the app ----------
+function saveRun(){
+  if(!gameLive||phaseDone||phase==='over'){if(save.run){delete save.run;persist();}return;}
+  const ph=(phase==='paused'||phase==='intro')?resumePhase:phase;
+  save.run={v:1,w:WORLD,P,score,pss:phaseStartScore,seen:[...seen],nextT,lt:launcher?launcher.t:null,ax:Math.round(aimX),
+    sh:phaseShots,mc:phaseMaxCombo,pn:phaseNew,cb:comboBonus,rolls:phaseRolls,el:Math.round(performance.now()-phaseT0),ph:ph==='rolling'?'rolling':'aim',
+    b:bodies.map(b=>[b.s,Math.round(b.x*10)/10,Math.round(b.y*10)/10,Math.round((b.vx||0)*10)/10,Math.round((b.vy||0)*10)/10,b.t])};
+  persist();}
+function restoreRun(){const R=save.run;if(!R||R.v!==1||!Array.isArray(R.b))return false;
+  try{
+    if(R.w===1&&!worldOpen(1))return false;
+    WORLD=R.w||0;applyWorld();P=R.P|0;ensureSeries(SI());applyChapter();
+    if(typeof meshes!=='undefined'){meshes.forEach(m=>scene.remove(m));meshes.clear();}
+    score=R.score|0;phaseStartScore=R.pss|0;seen=new Set(R.seen||[0]);
+    phaseShots=R.sh|0;phaseMaxCombo=R.mc|0;phaseNew=R.pn|0;comboBonus=R.cb|0;phaseRolls=R.rolls|0;phaseT0=performance.now()-(R.el|0);
+    particles=[];floaters=[];rings=[];combo=0;phaseDone=false;dangerWarned=false;danger=0;lastGoal=-1;shotsWarned=false;shotsLost=false;finalHinted=false;lastLeft=-1;
+    bodies=R.b.map(([si,x,y,vx,vy,t])=>({s:si,x,y,vx,vy,r:(21+t*3)*WK(si),t,pop:0,id:++uid}));
+    nextT=R.nextT|0;aimX=R.ax||W/2;
+    if(R.lt!==null&&R.lt!==undefined){const t=R.lt,r=rad(t);launcher={s:SI(),t,r,x:Math.max(r+4,Math.min(W-r-4,aimX)),born:performance.now()};}else launcher=null;
+    resumePhase=R.ph==='rolling'?'rolling':'aim';gameLive=true;phase='intro';selPhase=P;
+    updateHUD();return true;
+  }catch(e){delete save.run;persist();return false;}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveRun();});
+window.addEventListener('pagehide',saveRun);
 function demoBoard(){
   P=0;nextT=1;seen=new Set([0,1,2]);bodies=[];if(typeof meshes!=='undefined'){meshes.forEach(m=>scene.remove(m));meshes.clear();}
   bodies=[[38,8,3],[112,6,1],[180,6,2],[244,4,0],[312,10,4],[70,80,0],[150,78,5],[268,92,6]].map(([x,y,t])=>({s:SI(),x,y:y+rad(t),vx:0,vy:0,r:rad(t),t,pop:0,id:++uid}));
@@ -1964,7 +1988,7 @@ function demoBoard(){
 loadArt().then(()=>{
 ensureSeries(0);
 if(save.world===1&&worldOpen(1))WORLD=1;applyWorld();applyChapter();ensureSeries(SI());
-demoBoard();
+if(!restoreRun())demoBoard();
 resize();
 menu();
 requestAnimationFrame(frame);
