@@ -700,7 +700,7 @@ const SERIES=[
   {name:'Cafés',items:[
     {n:'Espresso',c1:'#6b3f24',c2:'#f2e6d8'},{n:'Cortado',c1:'#8a5a36',c2:'#f0e0cc'},{n:'Capuchino',c1:'#9cbf9a',c2:'#f6efe4'},{n:'Latte macchiato',c1:'#b08058',c2:'#fbf4ea'},
     {n:'Café con hielo',c1:'#5a3420',c2:'#e8d8c4'},{n:'Moca con nata',c1:'#7a4a2e',c2:'#fffaf0'},{n:'Affogato',c1:'#6b3f24',c2:'#fff4dc'},{n:'Bandeja de cafés',c1:'#c9a24a',c2:'#f6e8c8'}]},
-  {name:'Crepes y gofres',items:[
+  {name:'Crepes y gofres',short:'Crepes',items:[
     {n:'Crepe de azúcar',c1:'#e8c07a',c2:'#fff6e4'},{n:'Crepe de limón',c1:'#f0d24a',c2:'#fff8d8'},{n:'Gofre sencillo',c1:'#d99a3a',c2:'#ffe8c0'},{n:'Crepe de chocolate',c1:'#6b3f24',c2:'#f6e4cc'},
     {n:'Gofre de fresas',c1:'#e8424f',c2:'#ffe0e4'},{n:'Crepe flambeada',c1:'#f29a3a',c2:'#ffe8c8'},{n:'Torre de tortitas',c1:'#c98a3a',c2:'#ffecc8'},{n:'Gofre gigante',c1:'#d97a8a',c2:'#fff0e0'}]},
   {name:'Pastelería',items:[
@@ -1172,7 +1172,7 @@ function updateLadder(flash){
 }
 const nextGoal=()=>{for(let i=0;i<8;i++)if(!seen.has(i))return i;return 7;};
 function updateHUD(){
-  $('chapter').textContent='Fase '+(P+1)+' · '+SERIES[SI()].name;
+  $('chapter').textContent='Fase '+(P+1)+' · '+(SERIES[SI()].short||SERIES[SI()].name);
   $('score').textContent=score.toLocaleString('es-ES');
   $('shots').textContent=discCount()+'/32';
   $('prog').innerHTML=Array.from({length:8},(_,i)=>`<i class="${seen.has(i)?'done':i===nextGoal()?'cur':''}${i===7?' last':''}"></i>`).join('')+`<span class="st">${seen.size}/8</span>`;
