@@ -1322,7 +1322,8 @@ let lastClink=0;
 
 // ---------- game flow ----------
 function spawnWeights(){return LOOP()>0?[20,28,28,17,7]:[25,32,28,15];}
-function roll(){const w=spawnWeights(),tot=w.reduce((a,b)=>a+b,0);let r=Math.random()*tot;for(let i=0;i<w.length;i++){if((r-=w[i])<0)return i;}return 0;}
+let phaseRolls=0;
+function roll(){if(phaseRolls++<3)return 0;const w=spawnWeights().map((x,i)=>seen.has(i)?x:0),tot=w.reduce((a,b)=>a+b,0);let r=Math.random()*tot;for(let i=0;i<w.length;i++){if((r-=w[i])<0)return i;}return 0;}
 // ---------- counter materials: one per chapter, chosen for contrast with that chapter's pieces (CIEDE2000 checked) ----------
 function counterTex(k){if(counterCache[k])return counterCache[k];
   const LS=1024,lc=document.createElement('canvas');lc.width=lc.height=LS;const x=lc.getContext('2d'),R=rng(21+k);
@@ -1373,7 +1374,7 @@ function startPhase(p,keepScore){
   P=p;ensureSeries(SI());applyChapter();
   if(!keepScore)score=0;phaseStartScore=score;
   bodies=[];particles=[];floaters=[];rings=[];combo=0;phaseDone=false;
-  seen=new Set();spawnWeights().forEach((_,t)=>{seen.add(t);discover(SI(),t);});dangerWarned=false;danger=0;
+  seen=new Set([0]);discover(SI(),0);phaseRolls=0;gameLive=true;dangerWarned=false;danger=0;
   phaseShots=0;phaseMaxCombo=0;phaseNew=0;comboBonus=0;phaseT0=performance.now();lastGoal=-1;shotsWarned=false;shotsLost=false;finalHinted=false;lastLeft=-1;$('ticket')._t=0;
   if(P>save.maxPhase){save.maxPhase=P;persist();}
   nextT=roll();aimX=W/2;loadLauncher();phase='aim';hintT=performance.now();
@@ -1396,7 +1397,7 @@ function launch(){
   SFX.launch();buzz(8);updateHUD();
 }
 function counterFull(){
-  phase='over';
+  phase='over';gameLive=false;
   if(score>save.best){save.best=score;persist();}
   showOverlay(`<h2>¡Mostrador lleno!</h2><p>Una pieza se quedó detrás del collar de perlas.</p>
     <p class="small">Fase ${P+1} · ${SERIES[SI()].name} · ${seen.size}/8 descubiertos</p>
@@ -1459,7 +1460,7 @@ function finishPhase(){
         el.textContent=Math.round(from+(to-from)*(1-Math.pow(1-f,3))).toLocaleString('es-ES');if(f<1&&Math.random()<.4)SFX.count();if(f<1)requestAnimationFrame(count);})();},t0+i*800);});
     setTimeout(()=>{const ad=$('resAdd');if(ad)ad.textContent='';},t0+steps.length*800+600);
     if(score>save.best){save.best=score;persist();}
-    phase='over';
+    phase='over';gameLive=false;
   },rest.length*gap+(reduced?50:450));
 }
 
@@ -1642,7 +1643,7 @@ addEventListener('keydown',e=>{
 });
 
 // ---------- overlays ----------
-let selPhase=0,resumePhase='aim';
+let selPhase=0,resumePhase='aim',gameLive=false;
 card.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;audio();
   SFX.tick();
@@ -1652,6 +1653,7 @@ card.addEventListener('click',e=>{
   else if(b.dataset.menu)menu();
   else if(b.dataset.pick!==undefined){selPhase=+b.dataset.pick;menu();}
   else if(b.dataset.resume){hideOverlay();phase=resumePhase;}
+  else if(b.dataset.continue){hideOverlay();phase=resumePhase;updateHUD();}
   else if(b.dataset.book)openBook(true);
   else if(b.dataset.mute){setMuted(!muted);menu();}
   else if(b.dataset.music){setMusic(!musicOn);menu();}
@@ -1688,13 +1690,15 @@ const RULES=`<ul>
   <li>Estrellas de cada pedido: servirlo, hacer una cadena x3 y no pasar del límite de tiros. Las ves en vivo bajo la pizarra.</li>
   <li>Las piezas iguales a la que tienes en la mano brillan en verde; el punto de impacto se vuelve dorado si el tiro puede encadenar fusiones. Fusiones encadenadas en un mismo tiro dan <b>combo</b> y puntos extra.</li></ul>`;
 function menu(){
+  if(phase==='aim'||phase==='rolling')resumePhase=phase;
+  if(phase==='over'||phaseDone)gameLive=false;
   phase='intro';selPhase=Math.min(selPhase,save.maxPhase);
   const first=Math.max(0,save.maxPhase-7);
   const chips=Array.from({length:save.maxPhase-first+1},(_,k)=>first+k).map(i=>`<button class="chip" data-pick="${i}" aria-pressed="${i===selPhase}" aria-label="Fase ${i+1}">${i+1}</button>`).join('');
   showOverlay(`<h2>Slide Bar</h2><p>Desliza piezas por el mostrador y fusiónalas hasta completar cada serie del chiringuito.</p>${RULES}
     ${save.maxPhase>0?`<div class="chips">${chips}</div>`:''}
     <p class="small">Fase ${selPhase+1}: ${SERIES[selPhase%SERIES.length].name}${save.best?` · Récord ${save.best.toLocaleString('es-ES')}`:''}</p>
-    <button class="btn" data-go="${selPhase}">Jugar</button><button class="btn alt" data-book="1">Recetario · ${discCount()}/32</button>${postalTeaser('menu')}
+    ${gameLive?`<button class="btn" data-continue="1">Seguir partida · Fase ${P+1}</button><button class="btn alt" data-go="${selPhase}">Nueva partida</button>`:`<button class="btn" data-go="${selPhase}">Jugar</button>`}<button class="btn alt" data-book="1">Recetario · ${discCount()}/32</button>${postalTeaser('menu')}
     <button class="btn alt" data-mute="1">${muted?'Activar sonido':'Silenciar sonido'}</button>
     <button class="btn alt" data-music="1">${musicOn?'Quitar música':'Poner música'}</button>
     <button class="btn alt" data-haptics="1">${hapticsOff?'Activar vibración':'Desactivar vibración'}</button>
