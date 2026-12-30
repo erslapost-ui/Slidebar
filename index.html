@@ -631,6 +631,16 @@ body.w1 .sea-tw{display:none}
 .rc{height:92px;border:0;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1.5px #bfe6e6;cursor:pointer;display:grid;place-items:center}
 .rc.ok{opacity:.35}.rc.bad{animation:shk .3s}@keyframes shk{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .tyc{display:block;width:100%;height:auto;border-radius:14px;background:linear-gradient(#fdf6ea,#f3e6cf);touch-action:none;margin:6px 0 12px}
+
+.tipline{font:800 13px/1.2 var(--body);color:#8a5a10;background:#fff6e2;border-radius:999px;padding:6px 12px;display:inline-block;margin:6px 0 2px;box-shadow:inset 0 0 0 1.5px #f2d79a}
+.betinfo{display:grid;gap:3px;padding:10px 12px;border-radius:14px;background:#fff6e2;box-shadow:inset 0 0 0 1.5px #f2d79a;margin:10px 0;text-align:left}
+.betinfo b{font:800 15px/1.2 var(--body);color:#8a5a10}.betinfo span{font:600 12px/1.3 var(--body);color:#6a5a44}
+.bets{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+.bet{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px;border:0;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1.5px #bfe6e6,0 2px 0 #bfe6e6;font:inherit;cursor:pointer}
+.bet b{font:800 22px/1 var(--body);color:#1f8a8a}.bet small{font:700 11px/1.2 var(--body);color:#6a5a44}
+.bet.free{grid-column:1/3;background:linear-gradient(#ffcf5a,#f2b53c);box-shadow:0 2px 0 #c98a16}.bet.free b{color:#6a3e00;font-size:18px}.bet.free small{color:#6a3e00}
+.bet:disabled{opacity:.4}
+.tipwin{font:800 26px/1 var(--body);color:#8a5a10;margin:6px 0}
 </style>
 
 <svg class="garland" viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true">
@@ -1516,6 +1526,7 @@ function finishPhase(){
     const prevStars=W_.stars[P]||0,prevShots=W_.bestShots[P];
     if(stars>prevStars)W_.stars[P]=stars;
     const shotRecord=prevShots===undefined||phaseShots<prevShots;if(shotRecord)W_.bestShots[P]=phaseShots;
+    const tipGain=Math.floor((score-phaseStartScore)/500)+(phaseMaxCombo>=STAR_COMBO?3:0)+phaseNew*2;save.tips=tips()+tipGain;
     persist();updateHUD();
     const secs=Math.round((performance.now()-phaseT0)/1000),mm=Math.floor(secs/60),ss=String(secs%60).padStart(2,'0');
     const missShots=phaseShots>PAR_SHOTS(),missCombo=phaseMaxCombo<STAR_COMBO;
@@ -1534,6 +1545,7 @@ function finishPhase(){
       <div class="stars" id="stars"><span>★</span><span>★</span><span>★</span></div>
       <div class="res-total" id="resTotal"></div>
       <div class="res-add" id="resAdd"></div>
+      <div class="tipline">+${tipGain} propinas · tienes ${save.tips}</div>
       <div class="record">${shotRecord&&prevShots!==undefined?'¡Nuevo récord de tiros: '+phaseShots+'!':(phaseNew?phaseNew+(phaseNew===1?' receta nueva':' recetas nuevas')+' · ':'')+mm+':'+ss}</div>
       ${miss}
       ${firstClear?bNext+bRetry:bRetry+bNext}
@@ -1751,7 +1763,8 @@ card.addEventListener('click',e=>{
   else if(b.dataset.book)openBook(true);
   else if(b.dataset.pw){usePower(b.dataset.pw);}
   else if(b.dataset.minis){mgStop();openMinis();}
-  else if(b.dataset.mg){playMini(b.dataset.mg);}
+  else if(b.dataset.bet!==undefined){startBet(b.dataset.g,+b.dataset.bet);}
+  else if(b.dataset.mg){const m=MG.find(x=>x.k===b.dataset.mg);if(m&&m.x)betScreen(m.k);else playMini(b.dataset.mg);}
   else if(b.dataset.mute){setMuted(!muted);menu();}
   else if(b.dataset.music){setMusic(!musicOn);menu();}
   else if(b.dataset.hapt){buzz(30,true);}
@@ -2026,29 +2039,37 @@ function usePower(k){const inv=pwInv();if(!inv[k])return;hideOverlay();phase='ai
     out.forEach(b=>{b.dead=true;particles.push&&burst&&burst(b.x,b.y,b.t);});bodies=bodies.filter(b=>!b.dead);toast(out.length+' piezas retiradas');}
   inv[k]--;persist();pwHud();SFX.star(1);buzz(10);saveRun();}
 // --- hub ---
-const MG=[{k:'chest',n:'Cofre diario',d:'Ábrelo una vez al día y llévate ayudas.',r:null},{k:'rush',n:'Pedido rápido',d:'Sirve 6 pedidos antes de que acabe el tiempo.',r:'wild'},
-  {k:'memo',n:'Memoria de recetas',d:'Encuentra las 6 parejas.',r:'up'},{k:'tray',n:'Bandeja en equilibrio',d:'Coloca 10 piezas sin que la bandeja se vuelque.',r:'clean'}];
-function openMinis(){showOverlay(`<h2>Minijuegos</h2><p class="small">Cada uno da una ayuda al día. Tienes ${pwTotal()} ayudas.</p><div class="mgl">${MG.map(m=>`<button class="mgi" data-mg="${m.k}"><b>${m.n}</b><small>${m.d}</small><em>${mgDone(m.k)?'Premio de hoy conseguido':m.r?'Premio: '+PW[m.r].n:'Disponible'}</em></button>`).join('')}</div><button class="btn alt" data-menu="1">Volver</button>`);}
+const MG=[{k:'chest',n:'Cofre diario',d:'Ábrelo una vez al día y llévate ayudas.',r:null},{k:'rush',n:'Pedido rápido',d:'Sirve 6 pedidos antes de que acabe el tiempo.',r:'wild',x:2},
+  {k:'memo',n:'Memoria de recetas',d:'Encuentra las 6 parejas en 16 movimientos o menos.',r:'up',x:2},{k:'tray',n:'Bandeja en equilibrio',d:'Coloca 10 piezas sin que la bandeja se vuelque.',r:'clean',x:3}];
+const tips=()=>{if(save.tips===undefined)save.tips=10;return save.tips;}; /* 10 to start with */let curBet=0;
+const freeToday=k=>!(save.mgFree&&save.mgFree[k]===todayKey());
+function betScreen(k){const m=MG.find(x=>x.k===k),stakes=[5,10,25];
+  showOverlay(`<h2>${m.n}</h2><p class="small">${m.d}</p><div class="betinfo"><b>Tienes ${tips()} propinas</b><span>Si ganas, cobras tu apuesta ×${m.x}. Si pierdes, la pierdes.</span></div>
+   <div class="bets">${freeToday(k)?`<button class="bet free" data-bet="0" data-g="${k}"><b>Gratis</b><small>1 intento al día, sin apuesta</small></button>`:''}${stakes.map(v=>`<button class="bet" data-bet="${v}" data-g="${k}" ${tips()>=v?'':'disabled'}><b>${v}</b><small>gana ${v*m.x}</small></button>`).join('')}</div>
+   ${!freeToday(k)&&tips()<5?'<p class="small">No te quedan propinas: consíguelas sirviendo pedidos.</p>':''}<button class="btn alt" data-minis="1">Volver</button>`);}
+function startBet(k,v){if(v===0){if(!freeToday(k))return;if(!save.mgFree)save.mgFree={};save.mgFree[k]=todayKey();}else{if(tips()<v)return;save.tips=tips()-v;}curBet=v;persist();playMini(k);}
+function openMinis(){showOverlay(`<h2>Minijuegos</h2><p class="small">Tienes <b>${tips()} propinas</b> y ${pwTotal()} ayudas. Ganar te da una ayuda al día.</p><div class="mgl">${MG.map(m=>`<button class="mgi" data-mg="${m.k}"><b>${m.n}</b><small>${m.d}</small><em>${m.x?'Apuesta ×'+m.x+(freeToday(m.k)?' · intento gratis hoy':''):'Gratis'}${mgDone(m.k)?' · ayuda de hoy conseguida':m.r?' · ayuda: '+PW[m.r].n:''}</em></button>`).join('')}</div><button class="btn alt" data-menu="1">Volver</button>`);}
 function mgIcons(){const list=[];for(const si of WSER[WORLD])for(let t=0;t<8;t++){const k=SER_KEYS[si]+'_'+t;if(ART[k]&&save.disc[si+'_'+t])list.push(k);}
   for(const si of WSER[WORLD])if(list.length<9)for(let t=0;t<8&&list.length<9;t++){const k=SER_KEYS[si]+'_'+t;if(ART[k]&&!list.includes(k))list.push(k);}
   return list;}
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
 const pic=k=>`<img src="${ART[k].d}" alt="" draggable="false">`;
 let mgTimer=null;function mgStop(){if(mgTimer){clearInterval(mgTimer);mgTimer=null;}if(trayRaf){cancelAnimationFrame(trayRaf);trayRaf=0;}}
-function mgWin(k,msg){mgStop();const first=!mgDone(k);let gift='';
+function mgWin(k,msg){mgStop();const first=!mgDone(k);let gift='';const m=MG.find(x=>x.k===k);let won=0;if(m.x&&curBet){won=curBet*m.x;save.tips=tips()+won;}curBet=0;
   if(k==='chest'){const ks=Object.keys(PW),a=ks[Math.random()*3|0],b=Math.random()<.5?ks[Math.random()*3|0]:null;grant(a);if(b)grant(b);gift=PW[a].n+(b?' y '+PW[b].n:'');}
   else if(first){const r=MG.find(m=>m.k===k).r;grant(r);gift=PW[r].n;}
   if(first)mgMark(k);persist();SFX.win();confetti(60);
-  showOverlay(`<h2>${msg}</h2><p class="small">${gift?'Has ganado: <b>'+gift+'</b>':'El premio de hoy ya lo tenías. ¡Vuelve mañana!'}</p><button class="btn" data-minis="1">Más minijuegos</button><button class="btn alt" data-menu="1">Menú</button>`);}
-function mgLose(k,msg){mgStop();SFX.lose();showOverlay(`<h2>${msg}</h2><p class="small">Inténtalo otra vez.</p><button class="btn" data-mg="${k}">Reintentar</button><button class="btn alt" data-minis="1">Minijuegos</button>`);}
+  showOverlay(`<h2>${msg}</h2>${won?`<p class="tipwin">+${won} propinas</p>`:''}<p class="small">${gift?'Ayuda conseguida: <b>'+gift+'</b>':won?'':'La ayuda de hoy ya la tenías.'} Tienes ${tips()} propinas.</p><button class="btn" data-minis="1">Más minijuegos</button><button class="btn alt" data-menu="1">Menú</button>`);}
+function mgLose(k,msg){mgStop();SFX.lose();const lost=curBet;curBet=0;showOverlay(`<h2>${msg}</h2><p class="small">${lost?'Has perdido '+lost+' propinas. ':''}Tienes ${tips()}.</p><button class="btn" data-mg="${k}">Reintentar</button><button class="btn alt" data-minis="1">Minijuegos</button>`);}
 function playMini(k){mgStop();
   if(k==='chest'){if(mgDone('chest')){showOverlay(`<h2>Cofre diario</h2><p class="small">Ya lo has abierto hoy. Vuelve mañana.</p><button class="btn alt" data-minis="1">Volver</button>`);return;}
     showOverlay(`<h2>Cofre diario</h2><p class="small">Toca el cofre para abrirlo.</p><button class="chest" id="chestB" aria-label="Abrir cofre"><i></i></button><button class="btn alt" data-minis="1">Volver</button>`);
     $('chestB').onclick=()=>{$('chestB').classList.add('open');SFX.discover();buzz([10,30,10]);setTimeout(()=>mgWin('chest','¡Cofre abierto!'),900);};return;}
   if(k==='memo'){const ic=shuffle(mgIcons()).slice(0,6),deck=shuffle([...ic,...ic]);let open=[],found=0,moves=0,lock=false;
-    showOverlay(`<h2>Memoria de recetas</h2><p class="small">Movimientos: <b id="mvN">0</b></p><div class="memo">${deck.map((c,i)=>`<button class="mc" data-i="${i}"><span class="f">${pic(c)}</span></button>`).join('')}</div><button class="btn alt" data-minis="1">Salir</button>`);
+    showOverlay(`<h2>Memoria de recetas</h2><p class="small">Movimientos: <b id="mvN">0</b> / 16</p><div class="memo">${deck.map((c,i)=>`<button class="mc" data-i="${i}"><span class="f">${pic(c)}</span></button>`).join('')}</div><button class="btn alt" data-minis="1">Salir</button>`);
     card.querySelectorAll('.mc').forEach(el=>el.onclick=()=>{if(lock||el.classList.contains('up'))return;el.classList.add('up');SFX.tick();open.push(el);
       if(open.length===2){moves++;$('mvN').textContent=moves;const [a,b]=open;if(deck[a.dataset.i]===deck[b.dataset.i]){a.classList.add('ok');b.classList.add('ok');open=[];found++;SFX.merge(2);if(found===6)setTimeout(()=>mgWin('memo','¡Todas las parejas! · '+moves+' movimientos'),500);}
+        else if(moves>=16&&found<6){lock=true;setTimeout(()=>mgLose('memo','Sin movimientos'),600);return;}
         else{lock=true;setTimeout(()=>{a.classList.remove('up');b.classList.remove('up');open=[];lock=false;},750);}}});return;}
   if(k==='rush'){const ic=mgIcons();let time=60,served=0,order=[],pos=0;
     const newOrder=()=>{order=shuffle(ic.slice()).slice(0,3);pos=0;const grid=shuffle([...order,...shuffle(ic.filter(x=>!order.includes(x))).slice(0,6)]);
