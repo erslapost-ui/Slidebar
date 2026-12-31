@@ -641,6 +641,14 @@ body.w1 .sea-tw{display:none}
 .bet.free{grid-column:1/3;background:linear-gradient(#ffcf5a,#f2b53c);box-shadow:0 2px 0 #c98a16}.bet.free b{color:#6a3e00;font-size:18px}.bet.free small{color:#6a3e00}
 .bet:disabled{opacity:.4}
 .tipwin{font:800 26px/1 var(--body);color:#8a5a10;margin:6px 0}
+
+.mgpop{position:relative;height:0;z-index:5;text-align:center;pointer-events:none}
+.mgpop::after{content:none}
+.mgpop.show{animation:mgp .7s ease-out}
+.mgpop{font:800 20px/1 var(--body);color:transparent}
+.mgpop.show.ok{color:#1f8a8a}.mgpop.show.bad{color:#c4472a}
+@keyframes mgp{0%{transform:translateY(8px) scale(.8);opacity:0}25%{transform:translateY(-6px) scale(1.1);opacity:1}100%{transform:translateY(-22px);opacity:0}}
+.ord.done span{background:#e6f7e8;box-shadow:inset 0 0 0 2px #8fcf9a;transform:scale(1.06);transition:transform .2s}
 </style>
 
 <svg class="garland" viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true">
@@ -2052,6 +2060,8 @@ if(!reduced){const pe=$('petals');for(let i=0;i<5;i++){const e=document.createEl
 
 
 // ---------- power-ups and minigames ----------
+const sfx=(f,...a)=>{try{SFX[f](...a);}catch(e){}};
+
 const PW={clean:{n:'Limpieza',d:'Retira del mostrador todas las piezas de nivel 1 y 2.'},up:{n:'Mejora',d:'Sube un nivel la pieza que tienes en la mano.'},wild:{n:'Comodín',d:'La pieza en la mano se fusiona con la primera que toque.'}};
 function pwInv(){if(!save.pw)save.pw={clean:1,up:1,wild:1};return save.pw;}
 const pwTotal=()=>Object.values(pwInv()).reduce((a,b)=>a+b,0);
@@ -2068,7 +2078,7 @@ function usePower(k){const inv=pwInv();if(!inv[k])return;hideOverlay();phase='ai
   else if(k==='wild'){if(launcher.wild){toast('Ya es un comodín');return;}launcher.wild=true;toast('¡Comodín listo!');}
   else if(k==='clean'){const out=bodies.filter(b=>b.t<=1&&!b.dead);if(!out.length){toast('No hay piezas pequeñas que retirar');return;}
     out.forEach(b=>{b.dead=true;particles.push&&burst&&burst(b.x,b.y,b.t);});bodies=bodies.filter(b=>!b.dead);toast(out.length+' piezas retiradas');}
-  inv[k]--;persist();pwHud();SFX.star(1);buzz(10);saveRun();}
+  inv[k]--;persist();pwHud();sfx('star',1);buzz(10);saveRun();}
 // --- hub ---
 const MG=[{k:'chest',n:'Cofre diario',d:'Ábrelo una vez al día y llévate ayudas.',r:null},{k:'rush',n:'Pedido rápido',d:'Sirve 6 pedidos antes de que acabe el tiempo.',r:'wild',x:2},
   {k:'memo',n:'Memoria de recetas',d:'Encuentra las 6 parejas en 16 movimientos o menos.',r:'up',x:2},{k:'tray',n:'Bandeja en equilibrio',d:'Coloca 10 piezas sin que la bandeja se vuelque.',r:'clean',x:3}];
@@ -2085,36 +2095,39 @@ function mgIcons(){const list=[];for(const si of WSER[WORLD])for(let t=0;t<8;t++
   return list;}
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
 const pic=k=>`<img src="${ART[k].d}" alt="" draggable="false">`;
-let mgTimer=null;function mgStop(){if(mgTimer){clearInterval(mgTimer);mgTimer=null;}if(trayRaf){cancelAnimationFrame(trayRaf);trayRaf=0;}}
+let mgTimer=null;function mgPop(t,c){const e=$('mgPop');if(!e)return;e.textContent=t;e.className='mgpop show '+c;clearTimeout(e._t);e._t=setTimeout(()=>e.className='mgpop',700);}
+function mgStop(){if(mgTimer){clearInterval(mgTimer);mgTimer=null;}if(trayRaf){cancelAnimationFrame(trayRaf);trayRaf=0;}}
 function mgWin(k,msg){mgStop();const first=!mgDone(k);let gift='';const m=MG.find(x=>x.k===k);let won=0;if(m.x&&curBet){won=curBet*m.x;save.tips=tips()+won;}curBet=0;
   if(k==='chest'){const ks=Object.keys(PW),a=ks[Math.random()*3|0],b=Math.random()<.5?ks[Math.random()*3|0]:null;grant(a);if(b)grant(b);gift=PW[a].n+(b?' y '+PW[b].n:'');}
   else if(first){const r=MG.find(m=>m.k===k).r;grant(r);gift=PW[r].n;}
-  if(first)mgMark(k);persist();SFX.win();confetti(60);
+  if(first)mgMark(k);persist();sfx('win');confetti(60);
   showOverlay(`<h2>${msg}</h2>${won?`<p class="tipwin">+${won} propinas</p>`:''}<p class="small">${gift?'Ayuda conseguida: <b>'+gift+'</b>':won?'':'La ayuda de hoy ya la tenías.'} Tienes ${tips()} propinas.</p><button class="btn" data-minis="1">Más minijuegos</button><button class="btn alt" data-menu="1">Menú</button>`);}
-function mgLose(k,msg){mgStop();SFX.lose();const lost=curBet;curBet=0;showOverlay(`<h2>${msg}</h2><p class="small">${lost?'Has perdido '+lost+' propinas. ':''}Tienes ${tips()}.</p><button class="btn" data-mg="${k}">Reintentar</button><button class="btn alt" data-minis="1">Minijuegos</button>`);}
+function mgLose(k,msg){mgStop();sfx('lose');const lost=curBet;curBet=0;showOverlay(`<h2>${msg}</h2><p class="small">${lost?'Has perdido '+lost+' propinas. ':''}Tienes ${tips()}.</p><button class="btn" data-mg="${k}">Reintentar</button><button class="btn alt" data-minis="1">Minijuegos</button>`);}
 function playMini(k){mgStop();
   if(k==='chest'){if(mgDone('chest')){showOverlay(`<h2>Cofre diario</h2><p class="small">Ya lo has abierto hoy. Vuelve mañana.</p><button class="btn alt" data-minis="1">Volver</button>`);return;}
     showOverlay(`<h2>Cofre diario</h2><p class="small">Toca el cofre para abrirlo.</p><button class="chest" id="chestB" aria-label="Abrir cofre"><i></i></button><button class="btn alt" data-minis="1">Volver</button>`);
-    $('chestB').onclick=()=>{$('chestB').classList.add('open');SFX.discover();buzz([10,30,10]);setTimeout(()=>mgWin('chest','¡Cofre abierto!'),900);};return;}
+    $('chestB').onclick=()=>{$('chestB').classList.add('open');sfx('discover');buzz([10,30,10]);setTimeout(()=>mgWin('chest','¡Cofre abierto!'),900);};return;}
   if(k==='memo'){const ic=shuffle(mgIcons()).slice(0,6),deck=shuffle([...ic,...ic]);let open=[],found=0,moves=0,lock=false;
-    showOverlay(`<h2>Memoria de recetas</h2><p class="small">Movimientos: <b id="mvN">0</b> / 16</p><div class="memo">${deck.map((c,i)=>`<button class="mc" data-i="${i}"><span class="f">${pic(c)}</span></button>`).join('')}</div><button class="btn alt" data-minis="1">Salir</button>`);
-    card.querySelectorAll('.mc').forEach(el=>el.onclick=()=>{if(lock||el.classList.contains('up'))return;el.classList.add('up');SFX.tick();open.push(el);
-      if(open.length===2){moves++;$('mvN').textContent=moves;const [a,b]=open;if(deck[a.dataset.i]===deck[b.dataset.i]){a.classList.add('ok');b.classList.add('ok');open=[];found++;SFX.merge(2);if(found===6)setTimeout(()=>mgWin('memo','¡Todas las parejas! · '+moves+' movimientos'),500);}
+    showOverlay(`<h2>Memoria de recetas</h2><p class="small">Parejas <b id="pfN">0</b>/6 · movimientos <b id="mvN">0</b>/16</p><div class="mgpop" id="mgPop"></div><div class="memo">${deck.map((c,i)=>`<button class="mc" data-i="${i}"><span class="f">${pic(c)}</span></button>`).join('')}</div><button class="btn alt" data-minis="1">Salir</button>`);
+    card.querySelectorAll('.mc').forEach(el=>el.onclick=()=>{if(lock||el.classList.contains('up'))return;el.classList.add('up');sfx('tick');open.push(el);
+      if(open.length===2){moves++;$('mvN').textContent=moves;const [a,b]=open;if(deck[a.dataset.i]===deck[b.dataset.i]){a.classList.add('ok');b.classList.add('ok');open=[];found++;$('pfN').textContent=found;sfx('merge',2,1);mgPop('¡Pareja!','ok');if(found===6){lock=true;}if(found===6)setTimeout(()=>mgWin('memo','¡Todas las parejas! · '+moves+' movimientos'),700);}
+        else if(moves>=16){lock=true;setTimeout(()=>mgLose('memo','Sin movimientos'),600);}
         else if(moves>=16&&found<6){lock=true;setTimeout(()=>mgLose('memo','Sin movimientos'),600);return;}
         else{lock=true;setTimeout(()=>{a.classList.remove('up');b.classList.remove('up');open=[];lock=false;},750);}}});return;}
-  if(k==='rush'){const ic=mgIcons();let time=60,served=0,order=[],pos=0;
+  if(k==='rush'){const ic=mgIcons();let time=60,served=0,order=[],pos=0,lockR=false;
     const newOrder=()=>{order=shuffle(ic.slice()).slice(0,3);pos=0;const grid=shuffle([...order,...shuffle(ic.filter(x=>!order.includes(x))).slice(0,6)]);
       $('ord').innerHTML=order.map((o,i)=>`<span class="${i<pos?'ok':''}">${pic(o)}</span>`).join('');
       $('rg').innerHTML=grid.map(g=>`<button class="rc" data-k="${g}">${pic(g)}</button>`).join('');
-      $('rg').querySelectorAll('.rc').forEach(el=>el.onclick=()=>{if(el.dataset.k===order[pos]){pos++;el.classList.add('ok');SFX.tick();$('ord').children[pos-1].classList.add('ok');
-          if(pos===3){served++;time=Math.min(60,time+3);SFX.merge(3);$('rsN').textContent=served;if(served>=6)return mgWin('rush','¡6 pedidos servidos!');newOrder();}}
-        else{time=Math.max(0,time-2);el.classList.add('bad');buzz(30);setTimeout(()=>el.classList.remove('bad'),300);}});};
-    showOverlay(`<h2>Pedido rápido</h2><p class="small">Toca las piezas del pedido en orden · servidos <b id="rsN">0</b>/6</p><div class="tbar"><i id="tb"></i></div><div class="ord" id="ord"></div><div class="rg" id="rg"></div><button class="btn alt" data-minis="1">Salir</button>`);
+      $('ord').classList.remove('done');$('rg').querySelectorAll('.rc').forEach(el=>el.onclick=()=>{if(lockR||el.classList.contains('ok'))return;if(el.dataset.k===order[pos]){pos++;el.classList.add('ok');sfx('tick');$('ord').children[pos-1].classList.add('ok');
+          if(pos===3){served++;time=Math.min(60,time+3);sfx('merge',3,2);buzz([10,20,10]);$('rsN').textContent=served;mgPop('¡Servido! +3 s','ok');$('ord').classList.add('done');
+            if(served>=6){clearInterval(mgTimer);mgTimer=null;setTimeout(()=>mgWin('rush','¡6 pedidos servidos!'),650);return;}lockR=true;setTimeout(()=>{lockR=false;newOrder();},550);}}
+        else{time=Math.max(0,time-2);mgPop('−2 s','bad');el.classList.add('bad');buzz(30);setTimeout(()=>el.classList.remove('bad'),300);}});};
+    showOverlay(`<h2>Pedido rápido</h2><p class="small">Toca las piezas del pedido en orden. Al completar las 3 se sirve solo · <b id="rsN">0</b>/6 servidos</p><div class="mgpop" id="mgPop"></div><div class="tbar"><i id="tb"></i></div><div class="ord" id="ord"></div><div class="rg" id="rg"></div><button class="btn alt" data-minis="1">Salir</button>`);
     newOrder();mgTimer=setInterval(()=>{time-=.1;const el=$('tb');if(!el)return mgStop();el.style.width=Math.max(0,time/60*100)+'%';if(time<=0)mgLose('rush','¡Se acabó el tiempo!');},100);return;}
   if(k==='tray')trayGame();}
 let trayRaf=0;
 function trayGame(){const ic=mgIcons().slice(0,5);
-  showOverlay(`<h2>Bandeja en equilibrio</h2><p class="small">Desliza para elegir dónde cae y suelta · <b id="tyN">0</b>/10</p><canvas id="tyC" width="640" height="700" class="tyc"></canvas><button class="btn alt" data-minis="1">Salir</button>`);
+  showOverlay(`<h2>Bandeja en equilibrio</h2><p class="small">Desliza para elegir dónde cae y suelta · <b id="tyN">0</b>/10 colocadas</p><div class="mgpop" id="mgPop"></div><canvas id="tyC" width="640" height="700" class="tyc"></canvas><button class="btn alt" data-minis="1">Salir</button>`);
   const cv=$('tyC'),x=cv.getContext('2d'),imgs=ic.map(k=>{const im=new Image();im.src=ART[k].d;return im;});
   let pieces=[],drop=320,ang=0,av=0,falling=null,cur=Math.random()*3|0,placed=0,over=false;const PIV={x:320,y:560},HALF=250;
   const R=t=>34+t*7,M=t=>1+t*.6;
@@ -2125,7 +2138,7 @@ function trayGame(){const ic=mgIcons().slice(0,5);
   cv.onpointerup=e=>{if(falling||over)return;setX(e);falling={t:cur,x:drop,y:60,vy:0};cur=Math.random()*(placed>4?5:3)|0;};
   const step=()=>{if(!$('tyC'))return;x.clearRect(0,0,640,700);
     const target=Math.max(-.6,Math.min(.6,torque()/5200));av+=(target-ang)*.02;av*=.9;ang+=av;
-    if(Math.abs(ang)>.32&&!over){over=true;SFX.lose();setTimeout(()=>mgLose('tray','¡La bandeja se ha volcado!'),600);}
+    if(Math.abs(ang)>.32&&!over&&placed<10){over=true;sfx('lose');setTimeout(()=>mgLose('tray','¡La bandeja se ha volcado!'),600);}
     // stand and tray
     x.fillStyle='#c9a24a';x.fillRect(PIV.x-10,PIV.y,20,110);x.beginPath();x.moveTo(PIV.x-60,690);x.lineTo(PIV.x+60,690);x.lineTo(PIV.x,PIV.y);x.closePath();x.fill();
     x.save();x.translate(PIV.x,PIV.y);x.rotate(ang);x.fillStyle='#e8d2a0';x.strokeStyle='#b8862a';x.lineWidth=6;x.beginPath();x.roundRect(-HALF-14,-16,2*HALF+28,22,10);x.fill();x.stroke();x.restore();
@@ -2135,8 +2148,8 @@ function trayGame(){const ic=mgIcons().slice(0,5);
     if(falling){falling.vy+=1.1;falling.y+=falling.vy;const u=(falling.x-PIV.x)/Math.cos(ang);
       let h=0;for(const p of pieces)if(Math.abs(p.u-u)<R(p.t)+R(falling.t)-10)h=Math.max(h,p.h+2*R(p.t)-8);
       const land=local(u,h+R(falling.t)).y;const s=R(falling.t)*2.2;x.drawImage(imgs[falling.t%imgs.length],falling.x-s/2,falling.y-s/2,s,s);
-      if(falling.y>=land){if(Math.abs(u)>HALF){over=true;SFX.lose();falling=null;setTimeout(()=>mgLose('tray','¡Se ha caído de la bandeja!'),500);}
-        else{pieces.push({t:falling.t,u,h});falling=null;placed++;$('tyN').textContent=placed;SFX.tick();buzz(8);if(placed>=10)setTimeout(()=>{if(!over)mgWin('tray','¡Bandeja perfecta!');},700);}}}
+      if(falling.y>=land){if(Math.abs(u)>HALF){over=true;sfx('lose');falling=null;setTimeout(()=>mgLose('tray','¡Se ha caído de la bandeja!'),500);}
+        else{pieces.push({t:falling.t,u,h});falling=null;placed++;$('tyN').textContent=placed;sfx('tick');buzz(8);mgPop(placed+'/10','ok');if(placed>=10){over=true;setTimeout(()=>mgWin('tray','¡Bandeja perfecta!'),900);}}}}
     trayRaf=requestAnimationFrame(step);};
   trayRaf=requestAnimationFrame(step);}
 
